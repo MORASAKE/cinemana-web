@@ -1911,12 +1911,15 @@
   }
 
 
-[aria-label="تحميل"], [data-dlvid], [data-ltab="downloads"], [aria-label="تدوير الشاشة"], .web-off { display: none !important; }
+[aria-label="تحميل"], [data-dlvid], [data-ltab="downloads"], .web-off { display: none !important; }
 html, body { overscroll-behavior: none; }
 body { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
 button, div, img { touch-action: manipulation; -webkit-touch-callout: none; }
 #app button, #app img { -webkit-user-select: none; user-select: none; }
 input, textarea, select { font-size: 16px !important; }  /* stops iPhone zooming into fields */
+
+#player-modal.player-landscape-box { right: auto !important; bottom: auto !important; margin: 0 !important; direction: ltr; }
+#player-modal.player-landscape-box > * { direction: rtl; }
 </style>
 </head>
 <body class="bg-[#05080b] text-white">
@@ -3510,7 +3513,19 @@ input, textarea, select { font-size: 16px !important; }  /* stops iPhone zooming
       const s = ctx.createBufferSource(); s.buffer = buffers[name]; s.connect(ctx.destination); s.start();
     },
     player: keepAwake,
-    landscape(on) { if (on) toast('دوّر الموبايل بالعرض'); },
+    // real full screen where the browser allows it (Android); iPhone has none, so the player is turned by CSS
+    async landscape(on) {
+      const surf = document.getElementById('player-modal'), el = document.documentElement;
+      webLand = on;
+      if (!on) {
+        surf.classList.remove('player-landscape-box');
+        try { screen.orientation.unlock(); } catch (e) {}
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        return;
+      }
+      try { await el.requestFullscreen(); await screen.orientation.lock('landscape'); } catch (e) {}
+      setTimeout(webTurn, 350);
+    },
     openUrl(url) { if (/^https:/.test(url)) window.open(url, '_blank', 'noopener'); },
     saveImage(url) { window.open(url, '_blank', 'noopener'); toast('اضغط مطولاً على الصورة لحفظها'); },
     saveText(name, text) {
@@ -3539,6 +3554,16 @@ input, textarea, select { font-size: 16px !important; }  /* stops iPhone zooming
     if (document.hidden) call('onAppPause'); else if (wanted) keepAwake(true);
   });
 })();
+
+let webLand = false;
+function webTurn() {
+  const surf = document.getElementById('player-modal');
+  if (surf) surf.classList.toggle('player-landscape-box', webLand && innerHeight > innerWidth);
+}
+addEventListener('resize', () => { if (webLand) webTurn(); });
+window.webX = e => document.getElementById('player-modal').classList.contains('player-landscape-box');
+window.webY = p => window.webX() ? -p.clientX : p.clientY;
+(() => { const p = window.Native.player; window.Native.player = on => { p.call(window.Native, on); if (!on && webLand) window.Native.landscape(false); }; })();
 </script>
 <script>
 // يربط واجهة النموذج ببيانات سينمانا. التصميم كله في index.html.
@@ -4062,7 +4087,7 @@ input, textarea, select { font-size: 16px !important; }  /* stops iPhone zooming
     if (adjusting) return;
     if (e.target.closest('button, input')) return showControls();
     if (Date.now() - pressedAt > 330 && pressedAt) return;   // long press = speed, not a tap
-    const r = surface.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, side = x < .4 ? -1 : x > .6 ? 1 : 0;
+    const r = surface.getBoundingClientRect(), x = webX() ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width, side = x < .4 ? -1 : x > .6 ? 1 : 0;
     const now = Date.now(), going = side && side === combo.side && now - combo.t < 800;
     const double = side && side === lastSide && now - lastTap < 280;
     lastTap = now; lastSide = side;
@@ -4992,10 +5017,10 @@ input, textarea, select { font-size: 16px !important; }  /* stops iPhone zooming
   stepRow.remove(); autoRow.remove();   // these two live in the general settings now
   function dragToClose(sheet, close) {
     let y0 = null, dy = 0;
-    sheet.addEventListener('touchstart', e => { y0 = sheet.scrollTop <= 0 ? e.touches[0].clientY : null; dy = 0; sheet.style.transition = ''; }, { passive: true });
+    sheet.addEventListener('touchstart', e => { y0 = sheet.scrollTop <= 0 ? webY(e.touches[0]) : null; dy = 0; sheet.style.transition = ''; }, { passive: true });
     sheet.addEventListener('touchmove', e => {
       if (y0 === null) return;
-      dy = Math.max(0, e.touches[0].clientY - y0); sheet.style.transform = `translateY(${dy}px)`;
+      dy = Math.max(0, webY(e.touches[0]) - y0); sheet.style.transform = `translateY(${dy}px)`;
     }, { passive: true });
     const end = () => {
       if (y0 === null) return; y0 = null;
@@ -5291,8 +5316,8 @@ input, textarea, select { font-size: 16px !important; }  /* stops iPhone zooming
     let from = null, sample = false;
     const place = pos => { settings.sub.pos = Math.round(Math.max(0, Math.min(70, pos))); subBox.style.bottom = `${subPos()}%`; };
     ['click', 'touchstart', 'touchend', 'mousedown', 'mouseup'].forEach(t => mover.addEventListener(t, e => e.stopPropagation()));
-    mover.addEventListener('pointerdown', e => { if (!e.target.closest('button')) from = { y: e.clientY, pos: subPos() }; });
-    mover.addEventListener('pointermove', e => { if (from) place(from.pos + (from.y - e.clientY) / mover.clientHeight * 100); });
+    mover.addEventListener('pointerdown', e => { if (!e.target.closest('button')) from = { y: webY(e), pos: subPos() }; });
+    mover.addEventListener('pointermove', e => { if (from) place(from.pos + (from.y - webY(e)) / mover.clientHeight * 100); });
     ['pointerup', 'pointercancel'].forEach(t => mover.addEventListener(t, () => from = null));
     const startMove = () => {
       closePlayerSettings(); adjusting = true; setControls(false);
