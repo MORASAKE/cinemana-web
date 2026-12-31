@@ -7,6 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="سينمانا" />
   <meta name="theme-color" content="#090f14" />
+  <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icon.png" />
   <link rel="icon" href="icon.png" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -5393,6 +5394,14 @@ window.webY = p => window.webX() ? -p.clientX : p.clientY;
     document.querySelectorAll('button').forEach(b => { if (/مسح.*التحميلات|التحميلات.*مسح/.test(b.textContent)) b.classList.add('web-off'); });
   };
   renameDownloads();
+})();
+
+// Android's back button: go one step back inside the app instead of leaving it
+(() => {
+  const arm = () => history.pushState({ in: 1 }, '');
+  // Chrome ignores entries made before the first touch, so arm on touch
+  addEventListener('pointerdown', () => { if (!history.state) arm(); }, true);
+  addEventListener('popstate', () => { if (window.handleBack()) arm(); else history.back(); });
 })();
 </script>
 </body>
